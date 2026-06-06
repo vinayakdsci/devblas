@@ -3,6 +3,7 @@
 #include "devblas/c_api/blas.h"
 #include "devblas/macros.h"
 #include "devblas/types/layout.h"
+#include "devblas/kernels/naive_gemm.h"
 #include <iostream>
 #include <random>
 #include <type_traits>
@@ -91,6 +92,46 @@ void benchmark_gemm(const char *name, int warmup_iters, int iters, GemmFn<T> fn,
     for (int i = 0; i < warmup_iters; ++i) {
         fn(A.data(), B.data(), C.data(), config);
     }
+
+    // Verifying User's config for calculative correctness
+    DEVBLAS_INT_T check_M = std::min(M, (DEVBLAS_INT_T)256);
+    DEVBLAS_INT_T check_N = std::min(N, (DEVBLAS_INT_T)256);
+    DEVBLAS_INT_T check_K = std::min(K, (DEVBLAS_INT_T)256);
+    
+    devblas_gemm_config_t small_config = *config;
+    small_config.M = check_M;
+    small_config.N = check_N;
+    small_config.K = check_K;
+    small_config.tileSize = 16;
+
+    std::vector<T> C_ref(check_M * ldc, T{0});
+    std::vector<T> C_test(check_M * ldc, T{0});
+
+    auto ref_cfg = types::gemm_config_to_cpp(&small_config);
+    naive_gemm_ijk<T>(A.data(), B.data(), C_ref.data(), ref_cfg);
+    
+    fn(A.data(), B.data(), C_test.data(), &small_config);
+
+    bool passed = true;
+    for (DEVBLAS_INT_T i = 0; i < check_M && passed; ++i) {
+        for (DEVBLAS_INT_T j = 0; j < check_N && passed; ++j) {
+            T ref_val  = C_ref[i * ldc + j];
+            T test_val = C_test[i * ldc + j];
+            if (std::abs(ref_val - test_val) > (T)1e-3) {
+                std::cerr << "[ACCURACY FAIL] C[" << i << "][" << j << "]: "
+                      << "expected " << ref_val
+                      << ", got "    << test_val << "\n";
+                passed = false;
+            }
+        }
+    }
+    
+    if (!passed) {
+        std::cerr << "[BENCH ABORTED] Fix your kernel first.\n";
+        return;
+    }
+    
+    std::cout << "[ACCURACY OK] Proceeding to benchmark...\n";
 
     double flops_per_gemm = 2.0 * M * N * K;
     double total_flops = iters * flops_per_gemm;

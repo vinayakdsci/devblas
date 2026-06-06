@@ -23,6 +23,9 @@ typedef struct devblas_gemm_config_t {
     DEVBLAS_INT_T tileSize;
 } devblas_gemm_config_t;
 
+void my_sgemm(const float *, const float *, float *,
+              devblas_gemm_config_t *config);
+
 void naive_igemm_ijk(const int *, const int *, int *,
                      devblas_gemm_config_t *config);
 void naive_sgemm_ijk(const float *, const float *, float *,

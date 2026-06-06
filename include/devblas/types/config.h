@@ -46,7 +46,7 @@ struct GemmConfig {
     DEVBLAS_INT_T ldc_;
     std::optional<DEVBLAS_INT_T> tileSize_;
 };
-
+//gemm_config->type gemm_config_clone->fn name 
 inline GemmConfig gemm_config_to_cpp(devblas_gemm_config_t *config) {
     if (!config) {
         throw std::runtime_error("Received NULL GEMM config!");
